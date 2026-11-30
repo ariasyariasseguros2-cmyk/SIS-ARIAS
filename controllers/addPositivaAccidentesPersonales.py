@@ -50,6 +50,9 @@ def parse_positiva_accidentes_personales(text: str) -> Dict[str, str]:
     pago_venc = _find(r"Fecha\s+de\s+Vencimiento\s*[:：]\s*(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})", t)
     if pago_venc:
         item["ultimo_dia_pago"] = pago_venc
+        item["fecha_vencimiento_prima"] = pago_venc
+        item["fecha_vencimiento"] = pago_venc
+        item["fecha_vecimiento"] = pago_venc
 
     moneda = extract_moneda_positiva(t)
     if moneda:
