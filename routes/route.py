@@ -1878,6 +1878,9 @@ def menu_page(page):
         
         per_page = 20
         all_rows = data['rows']
+        if request.args.get('cliente_id'):
+            cliente_id = request.args.get('cliente_id', type=int)
+            all_rows = [r for r in all_rows if str(r.get('idCliente')) == str(cliente_id)]
         total = len(all_rows)
         pages = max(1, (total + per_page - 1) // per_page)
         
@@ -2001,7 +2004,10 @@ def menu_page(page):
         # La sesión es compartida entre pestañas; priorizar el cliente de la URL.
         selected = session.get('selected_cliente') or {}
         cliente_id = request.args.get('cliente_id', type=int)
+        if request.args.get('cliente_id') and not cliente_id:
+            abort(404)
         if cliente_id:
+            selected = {}
             try:
                 cnx = get_connection()
                 cur = cnx.cursor(dictionary=True)
@@ -2035,6 +2041,8 @@ def menu_page(page):
                     pass
                 cur.close()
                 cnx.close()
+                if not cliente or (session.get('role_name') == Roles.SUB_AGENTE and cliente.get('subagente') != session.get('user')):
+                    abort(404)
                 if cliente:
                     selected = {
                         'idCliente': cliente_id,
@@ -2046,7 +2054,11 @@ def menu_page(page):
                         'subagente': cliente.get('subagente') or '',
                     }
             except Exception as e:
-                print(f'[polizas] No se pudo cargar cliente de URL: {e}')
+                from werkzeug.exceptions import HTTPException
+                if isinstance(e, HTTPException):
+                    raise
+                current_app.logger.exception('No se pudo cargar cliente de URL')
+                abort(500)
         data = get_polizas_data(selected)
         highlight_id = request.args.get('highlight', type=int)
         highlight_poliza = request.args.get('highlight_poliza', type=str)
@@ -2565,7 +2577,6 @@ def menu_page(page):
         # NUEVO: Avisos - Documentos
     if page == 'avisos':
         from controllers.editar_poliza import get_poliza_data
-        from models.db import get_connection
 
         prima_id = request.args.get('id')
         if not prima_id:
@@ -2616,7 +2627,6 @@ def menu_page(page):
     # NUEVO: Detalles Avisos
     if page == 'detalles-avisos':
         from controllers.editar_poliza import get_poliza_data
-        from models.db import get_connection
 
         prima_id = request.args.get('id')
         if not prima_id:
@@ -2667,7 +2677,6 @@ def menu_page(page):
     # NUEVO: Editar Avisos Form
     if page == 'avisos-editar-form':
         from controllers.editar_poliza import get_poliza_data
-        from models.db import get_connection
 
         prima_id = request.args.get('id')
         if not prima_id:
@@ -2777,7 +2786,6 @@ def menu_page(page):
         # Autocompletar Ejecutivo por usuario si existe mapeo en BD y no viene en selected
         try:
             if not selected.get('ejecutivo') and session.get('user'):
-                from models.db import get_connection
                 conn = get_connection()
                 cur = conn.cursor()
                 cur.execute("""

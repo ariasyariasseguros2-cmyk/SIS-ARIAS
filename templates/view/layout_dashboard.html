@@ -10,6 +10,7 @@
     <link rel="icon" type="image/x-icon" href="{{ url_for('main.serve_img', filename='icono.ico') }}">
     <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('main.serve_img', filename='icono.ico') }}">
     <link rel="apple-touch-icon" href="{{ url_for('main.serve_img', filename='icono.ico') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/global-client-search.css') }}?v=1">
     {% block extra_css %}{% endblock %}
 </head>
 <body>
@@ -27,6 +28,14 @@
                     </div>
                 </div>
 
+                <div id="globalClientSearch" class="global-client-search"
+                     data-search-url="{{ url_for('main.search_clientes_route') }}"
+                     data-polizas-url="{{ url_for('main.menu_page', page='polizas') }}"
+                     data-clientes-url="{{ url_for('main.menu_page', page='clientes') }}"
+                     data-cobranzas-url="{{ url_for('main.menu_page', page='clientes-estado-cuenta') }}">
+                    <div class="gcs-input"><i class="bi bi-search" aria-hidden="true"></i><input id="globalClientInput" type="search" maxlength="100" autocomplete="off" placeholder="Buscar cliente, DNI, RUC..." aria-label="Buscar cliente" aria-controls="globalClientResults" aria-expanded="false"></div>
+                    <div id="globalClientResults" class="gcs-results" hidden aria-live="polite"></div>
+                </div>
                 <div class="sidebar-actions">
                     <button class="btn btn-light rounded-circle p-2 border-0 bg-transparent text-white header-icon-btn" type="button" id="themeToggle" title="Cambiar tema">
                         <i class="bi bi-sun fs-5 sun-icon"></i>
@@ -678,7 +687,8 @@
     });
 </script>
 {% block extra_js_bottom %}
-<script src="{{ url_for('static', filename='js/dashboard.js') }}?v=20261130-1"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}?v=20261130-3"></script>
 {% endblock %}
+<script src="{{ url_for('static', filename='js/global-client-search.js') }}?v=1" defer></script>
 </body>
 </html>

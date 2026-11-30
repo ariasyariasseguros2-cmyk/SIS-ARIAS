@@ -136,6 +136,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 e.preventDefault();
 
                 if (location.href === href) {
+                    // El listado puede estar filtrado por AJAX sin cambiar la URL.
                     if (['listado-poliza', 'clientes'].includes(a.dataset.page)) {
                         location.reload();
                     }
