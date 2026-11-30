@@ -135,7 +135,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 e.preventDefault();
 
-                if (location.href === href) return;
+                if (location.href === href) {
+                    if (['listado-poliza', 'clientes'].includes(a.dataset.page)) {
+                        location.reload();
+                    }
+                    return;
+                }
 
                 document.querySelectorAll('.nav-group.open').forEach(g => {
                     g.classList.remove('open');
