@@ -1,4 +1,4 @@
-from flask import Blueprint, redirect, url_for, session, render_template, request, current_app, send_from_directory, jsonify, send_file, abort, Response
+from flask import Blueprint, redirect, url_for, session, render_template, request, current_app, send_from_directory, jsonify, send_file, abort, Response, g, has_request_context
 from werkzeug.utils import secure_filename
 import io
 import os
@@ -2927,16 +2927,60 @@ def upload_temp_delete():
     return {'ok': True}
 
 
+def _pdf_stage(name, started):
+    """Record elapsed server time without logging document contents."""
+    import time
+    if has_request_context():
+        stages = getattr(g, '_pdf_upload_stages', None)
+        if stages is not None:
+            stages[name] = stages.get(name, 0.0) + (time.perf_counter() - started) * 1000
+
+
+def _profile_pdf_upload(fn):
+    from functools import wraps
+    from flask import make_response
+    import time
+
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        g._pdf_upload_stages = {}
+        started = time.perf_counter()
+        profiler = None
+        if current_app.config.get('PDF_UPLOAD_PROFILE', False):
+            import cProfile
+            profiler = cProfile.Profile()
+            profiler.enable()
+        try:
+            response = make_response(fn(*args, **kwargs))
+        finally:
+            if profiler is not None:
+                profiler.disable()
+                import io, pstats
+                output = io.StringIO()
+                pstats.Stats(profiler, stream=output).strip_dirs().sort_stats('cumulative').print_stats(25)
+                current_app.logger.warning('[PDF perfil]\n%s', output.getvalue())
+        _pdf_stage('total', started)
+        timings = g._pdf_upload_stages
+        response.headers['Server-Timing'] = ', '.join(f'{key};dur={value:.2f}' for key, value in timings.items())
+        current_app.logger.warning('[PDF servidor ms] %s', {key: round(value, 2) for key, value in timings.items()})
+        return response
+    return wrapped
+
+
 @bp.route('/upload', methods=['POST'])
+@_profile_pdf_upload
 def upload():
     if 'user' not in session:
         # En llamadas XHR, devolver JSON claro en vez de redirect HTML
         return {'error': 'No autenticado'}, 401
 
+    import time as _pdf_clock
+    _multipart_start = _pdf_clock.perf_counter()
     if 'file' not in request.files:
         return {'error': 'No se envió archivo'}, 400
 
     file = request.files['file']
+    _pdf_stage('multipart', _multipart_start)
     if file.filename == '':
         return {'error': 'Nombre de archivo vacío'}, 400
 
@@ -2953,7 +2997,9 @@ def upload():
     import time as _time_up
     filename = f"{int(_time_up.time())}_{secure_filename(file.filename)}"
     save_path = os.path.join(temp_folder, filename)
+    _save_start = _pdf_clock.perf_counter()
     file.save(save_path)
+    _pdf_stage('guardar', _save_start)
     try:
         exists = os.path.exists(save_path)
         print(f"[upload] saved to temp {save_path} exists={exists}")
@@ -2977,8 +3023,7 @@ def upload():
         try:
             import fitz
             with fitz.open(path) as doc:
-                if getattr(doc, "is_encrypted", False):
-                    return True
+                return bool(getattr(doc, "is_encrypted", False))
         except Exception:
             pass
         try:
@@ -2990,6 +3035,7 @@ def upload():
             pass
         return False
 
+    _encrypt_start = _pdf_clock.perf_counter()
     try:
         if _pdf_is_encrypted(save_path) and not pdf_password:
             return jsonify({
@@ -3002,6 +3048,8 @@ def upload():
     except Exception as _enc_e:
         LOG(f'[upload] encryption check error: {_enc_e}')
 
+    _pdf_stage('cifrado', _encrypt_start)
+    _parser_start = _pdf_clock.perf_counter()
     items = []
     if filename.lower().endswith('.pdf'):
         try:
@@ -3013,6 +3061,8 @@ def upload():
             items = []
             detected_provider = None
 
+    _pdf_stage('parser', _parser_start)
+    _normalize_start = _pdf_clock.perf_counter()
     # Normalización: mapear variantes de claves a las usadas por la UI
     def _add_days_ddmmyyyy(date_str: str | None, days: int) -> str | None:
         try:
@@ -3979,7 +4029,8 @@ def upload():
         except Exception:
             provider_final = detected_provider
 
-        return {'filename': f'temp/{filename}', 'items': unique, 'debug': debug_logs, 'provider': provider_final}, 200
+        _pdf_stage('normalizar', _normalize_start)
+        return {'filename': f'temp/{filename}', 'items': unique, 'debug': debug_logs, 'provider': provider_final, **({'cuota_meta': _upload_cuota_meta(save_path, pdf_password, unique)} if request.form.get('include_cuota_meta') == '1' else {})}, 200
 
     # Fallback: comportamiento anterior (un solo objeto)
     extracted = {}
@@ -4119,7 +4170,8 @@ def upload():
     except Exception:
         pass
 
-    return {'filename': f'temp/{filename}', 'fields': extracted, 'debug': debug_logs, 'provider': provider_final}, 200
+    _pdf_stage('normalizar_fallback', _normalize_start)
+    return {'filename': f'temp/{filename}', 'fields': extracted, 'debug': debug_logs, 'provider': provider_final, **({'cuota_meta': _upload_cuota_meta(save_path, pdf_password, [extracted])} if request.form.get('include_cuota_meta') == '1' else {})}, 200
 
 
 @bp.route('/clientes/add', methods=['POST'])
@@ -5739,7 +5791,124 @@ def _extract_text_ocr_fitz(path: str, password: str | None = None) -> str:
     except Exception:
         return ""
 
+# Cache RAM de texto, limitado por sesión autenticada, tamaño y tiempo.
+# No guarda PDF, contraseñas ni resultados de negocio en disco.
+from collections import OrderedDict as _PDFOrderedDict
+from threading import RLock as _PDFRLock
+import time as _pdf_cache_clock
+
+_PDF_TEXT_CACHE = _PDFOrderedDict()
+_PDF_TEXT_CACHE_LOCK = _PDFRLock()
+_PDF_TEXT_CACHE_BYTES = 0
+
+
+def _pdf_text_bundle(path: str, password: str | None = None):
+    global _PDF_TEXT_CACHE_BYTES
+    cache = None
+    shared_key = None
+    if has_request_context():
+        cache = getattr(g, '_pdf_text_bundles', None)
+        if cache is None:
+            cache = g._pdf_text_bundles = {}
+    key = (path, password)
+    if cache is not None and key in cache:
+        return cache[key]
+    if (cache is not None and not password
+            and current_app.config.get('PDF_TEXT_CACHE_ENABLED', True)
+            and session.get('user_id') and session.get('timeout_session_id')):
+        try:
+            digest = hashlib.sha256()
+            with open(path, 'rb') as fh:
+                for chunk in iter(lambda: fh.read(1024 * 1024), b''):
+                    digest.update(chunk)
+            shared_key = (str(session['user_id']), str(session['timeout_session_id']), digest.digest())
+            now = _pdf_cache_clock.monotonic()
+            with _PDF_TEXT_CACHE_LOCK:
+                for old_key, (expires, _, size) in list(_PDF_TEXT_CACHE.items()):
+                    if expires <= now:
+                        del _PDF_TEXT_CACHE[old_key]
+                        _PDF_TEXT_CACHE_BYTES -= size
+                hit = _PDF_TEXT_CACHE.get(shared_key)
+                if hit:
+                    _PDF_TEXT_CACHE.move_to_end(shared_key)
+                    cache[key] = hit[1]
+                    print('[PDF cache] HIT texto SHA256')
+                    return hit[1]
+        except OSError:
+            shared_key = None
+    result = None
+    try:
+        import fitz
+        with fitz.open(path) as doc:
+            if doc.is_encrypted and (not password or not doc.authenticate(password)):
+                return None
+            native, spatial = [], []
+            for page in doc:
+                tp = page.get_textpage()
+                native.append(page.get_text(textpage=tp) or '')
+                spatial.append(page.get_text(textpage=tp, sort=True) or '')
+            result = (tuple(native), tuple(spatial))
+    except Exception:
+        pass
+    if cache is not None:
+        cache[key] = result
+    if shared_key is not None and result is not None and any(t.strip() for t in result[0]):
+        import sys
+        size = sum(sys.getsizeof(t) for seq in result for t in seq) + sum(sys.getsizeof(seq) for seq in result)
+        if size <= 4 * 1024 * 1024:
+            with _PDF_TEXT_CACHE_LOCK:
+                previous = _PDF_TEXT_CACHE.pop(shared_key, None)
+                if previous:
+                    _PDF_TEXT_CACHE_BYTES -= previous[2]
+                _PDF_TEXT_CACHE[shared_key] = (_pdf_cache_clock.monotonic() + 300, result, size)
+                _PDF_TEXT_CACHE_BYTES += size
+                while len(_PDF_TEXT_CACHE) > 16 or _PDF_TEXT_CACHE_BYTES > 16 * 1024 * 1024:
+                    _, (_, _, removed_size) = _PDF_TEXT_CACHE.popitem(last=False)
+                    _PDF_TEXT_CACHE_BYTES -= removed_size
+    return result
+
+
 def _extract_text_fitz(path: str, password: str | None = None) -> str:
+    bundle = _pdf_text_bundle(path, password)
+    return '\n'.join(bundle[0]) if bundle is not None else _extract_text_fitz_uncached(path, password)
+
+
+def _extract_text_pages_fitz(path: str, password: str | None = None) -> list[str]:
+    bundle = _pdf_text_bundle(path, password)
+    return list(bundle[0]) if bundle is not None else _extract_text_pages_fitz_uncached(path, password)
+
+
+def _upload_cuota_meta(path, password, items):
+    import time
+    started = time.perf_counter()
+    try:
+        return _upload_cuota_meta_impl(path, password, items)
+    finally:
+        _pdf_stage('cuota_meta', started)
+
+
+def _upload_cuota_meta_impl(path, password, items):
+    """Same quota parser as /cuotas/extract, without a second upload."""
+    if any(isinstance(it.get('cuotas'), list) and it['cuotas'] for it in items):
+        return {'cuotas': []}
+    try:
+        from controllers.cuotas.cuotas import extract_cuota_from_pdf
+        bundle = _pdf_text_bundle(path, password)
+        if (not current_app.config.get('PDF_CUOTAS_LEGACY', False)
+                and bundle and bundle[1]
+                and all(not _looks_like_bad_pdf_text(t) for t in bundle[1])):
+            text = '\n'.join(bundle[1]) + '\n'
+            return extract_cuota_from_pdf(path, text_override=text)
+        # Preserve the legacy OCR/layout path for scanned or irregular PDFs.
+        # Encrypted PDFs use the authenticated text when available.
+        if password and bundle and bundle[1] and any(t.strip() for t in bundle[1]):
+            return extract_cuota_from_pdf(path, text_override='\n'.join(bundle[1]) + '\n')
+        return extract_cuota_from_pdf(path)
+    except Exception:
+        current_app.logger.exception('Error extracting quota metadata during upload')
+        return None
+
+def _extract_text_fitz_uncached(path: str, password: str | None = None) -> str:
     try:
         import fitz  # PyMuPDF
         text_chunks = []
@@ -5760,7 +5929,7 @@ def _extract_text_fitz(path: str, password: str | None = None) -> str:
     except Exception:
         return _extract_text_pypdf2(path, password)
 
-def _extract_text_pages_fitz(path: str, password: str | None = None) -> list[str]:
+def _extract_text_pages_fitz_uncached(path: str, password: str | None = None) -> list[str]:
     try:
         import fitz  # PyMuPDF
         pages: list[str] = []
@@ -6045,7 +6214,11 @@ def _load_mapfre_sap_parser():
     return parser
 
 def parse_pdf_items_provider(path: str, issuer: str | None = None, pdf_password: str | None = None):
+    import time as _pdf_clock
+    _native_start = _pdf_clock.perf_counter()
     text = _extract_text_fitz(path, password=pdf_password)
+    _pdf_stage('texto_nativo', _native_start)
+    _fallback_start = _pdf_clock.perf_counter()
     used_ocr = False
     pypdf2_fallback = None
     if _looks_like_bad_pdf_text(text):
@@ -6072,6 +6245,8 @@ def parse_pdf_items_provider(path: str, issuer: str | None = None, pdf_password:
         page_texts = _extract_text_pages_fitz(path, password=pdf_password)
         page_texts = [p for p in (page_texts or []) if p and p.strip()]
 
+    _pdf_stage('texto_fallback_paginas', _fallback_start)
+    _detect_start = _pdf_clock.perf_counter()
     t = text.lower()
     prov = (issuer or "").strip().lower() or None
     low = (text or "").lower()
@@ -6296,6 +6471,7 @@ def parse_pdf_items_provider(path: str, issuer: str | None = None, pdf_password:
 
     # Enrutamiento por proveedor (prioriza 'prov' si está presente)
     items: List[Dict[str, str]] = []
+    _pdf_stage('detectar', _detect_start)
     parse_pdf_items_provider._last_provider = prov
     if prov == 'pacifico':
         try:
@@ -6326,15 +6502,21 @@ def parse_pdf_items_provider(path: str, issuer: str | None = None, pdf_password:
             if has_generales_v2 and not has_exclusion:
                 print("[provider] pacifico -> generales V4/V3/V2")
                 from controllers.addPolizaPacificoGenerales_V4 import addPolizaPacificoGenerales_V4
-                from controllers.addPolizaPacificoGenerales_V3 import addPolizaPacificoGenerales_V3
-                from controllers.addPacificoGenerales_V2 import addPacificoGenerales_V2
 
-                data = addPolizaPacificoGenerales_V4(path)
+                bundle = _pdf_text_bundle(path, pdf_password)
+                fast_pages = None
+                if (current_app.config.get('PDF_PACIFICO_FAST', True) and not used_ocr
+                        and bundle and bundle[1]
+                        and all(not _looks_like_bad_pdf_text(p) for p in bundle[1] if p.strip())):
+                    fast_pages = [p for p in bundle[1] if p.strip()]
+                data = addPolizaPacificoGenerales_V4(path, page_texts=fast_pages, password=pdf_password)
                 if not data or data.get('error') or not data.get('poliza'):
                     print("[provider] pacifico -> fallback V3")
+                    from controllers.addPolizaPacificoGenerales_V3 import addPolizaPacificoGenerales_V3
                     data = addPolizaPacificoGenerales_V3(path)
                 if not data or data.get('error') or not data.get('poliza'):
                     print("[provider] pacifico -> fallback V2")
+                    from controllers.addPacificoGenerales_V2 import addPacificoGenerales_V2
                     data = addPacificoGenerales_V2(path)
 
                 if data and not data.get('error') and data.get('poliza'):

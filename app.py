@@ -10,6 +10,13 @@ from routes.route import bp as main_bp
 app = Flask(__name__)
 app.secret_key = os.environ.get('SIS_ARIAS_SECRET_KEY') or 'cambia-esta-secret'  # Cambia esta clave por una segura
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024
+# Diagnóstico desactivado
+app.config['PDF_UPLOAD_PROFILE'] = False
+
+# Extracción rápida de Pacífico
+app.config['PDF_PACIFICO_FAST'] = True
+# Cache temporal de texto PDF por sesión (RAM, 5 minutos)
+app.config['PDF_TEXT_CACHE_ENABLED'] = True
 # Cierra la sesión tras 1 hora sin actividad (Flask renueva la cookie en cada request)
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(hours=1)
 app.config['SESSION_IDLE_TIMEOUT_SECS'] = 60 * 60

@@ -2,10 +2,27 @@ import re
 import unicodedata
 
 import fitz
-import pdfplumber
 
 
-def addPolizaPacificoGenerales_V4(filepath):
+def addPolizaPacificoGenerales_V4(filepath, page_texts=None, password=None):
+    """Try the already extracted spatial text first; preserve legacy fallback."""
+    if page_texts and all(p.strip() for p in page_texts):
+        try:
+            fast = _parse_generales(filepath, page_texts=page_texts)
+            required = ('poliza', 'recibo', 'inicio', 'fin', 'emision', 'asegurado', 'producto', 'ramo')
+            if (not fast.get('error') and all(fast.get(k) for k in required)
+                    and fast.get('prima_neta', 0) > 0 and fast.get('total', 0) > 0
+                    and fast.get('comision_compania_importe', 0) > 0
+                    and abs(fast['total'] - fast['prima_neta'] - fast['igv']) <= 0.02):
+                print('[PacificoGeneralesV4] Fast path accepted (cached fitz)')
+                return fast
+            print('[PacificoGeneralesV4] Fast path incomplete; using legacy')
+        except Exception as exc:
+            print(f'[PacificoGeneralesV4] Fast path error: {exc}')
+    return _parse_generales(filepath, password=password)
+
+
+def _parse_generales(filepath, page_texts=None, password=None):
     amount_pattern = r"(\(?\s*[-−–—]?\s*(?:\d{1,3}(?:[.,]\d{3})+|\d+)(?:[.,]\d{2})?\s*(?:[-−–—])?\s*\)?)"
     soles_pattern = r"(?:S\s*\/\.?|PEN(?:ES)?|\bSOL(?:ES)?\b)"
     dolares_pattern = r"(?:US\s*\$|U\s*\$\s*S|USD(?:\$)?|USS|\bD[OÓ]LAR(?:ES)?\b|DOLAR(?:ES)?)"
@@ -113,6 +130,8 @@ def addPolizaPacificoGenerales_V4(filepath):
         result = []
         try:
             with fitz.open(path) as doc:
+                if doc.is_encrypted and (not password or not doc.authenticate(password)):
+                    return result
                 for page in doc:
                     result.append(page.get_text("text") or "")
         except Exception as exc:
@@ -122,7 +141,8 @@ def addPolizaPacificoGenerales_V4(filepath):
     def _extract_pages_with_pdfplumber(path):
         result = []
         try:
-            with pdfplumber.open(path) as pdf:
+            import pdfplumber
+            with pdfplumber.open(path, password=password) as pdf:
                 for page in pdf.pages:
                     result.append(page.extract_text() or "")
         except Exception as exc:
@@ -313,13 +333,16 @@ def addPolizaPacificoGenerales_V4(filepath):
         "error": None,
     }
 
-    pages_fitz = _extract_pages_with_fitz(filepath)
-    pages_pdfplumber = _extract_pages_with_pdfplumber(filepath)
+    pages_pdfplumber = [] if page_texts is not None else _extract_pages_with_pdfplumber(filepath)
 
-    if any((page or "").strip() for page in pages_pdfplumber):
+    if page_texts is not None:
+        pages = [page for page in page_texts if page.strip()]
+        extraction_source = "fitz-cache"
+    elif any((page or "").strip() for page in pages_pdfplumber):
         pages = [page for page in pages_pdfplumber if (page or "").strip()]
         extraction_source = "pdfplumber"
     else:
+        pages_fitz = _extract_pages_with_fitz(filepath)
         pages = [page for page in pages_fitz if (page or "").strip()]
         extraction_source = "fitz"
 
@@ -382,7 +405,7 @@ def addPolizaPacificoGenerales_V4(filepath):
         data["recibo"] = recibo_match.group(1).strip()
 
     vigencia_match = re.search(
-        r"(?:fecha\s+de\s+)?vigencia\s*[:.]?\s*(\d{2}/\d{2}/\d{4})\s*[-a]\s*(\d{2}/\d{2}/\d{4})",
+        r"(?:fecha\s+de\s+)?vigencia\s*[:.]?\s*(\d{2}/\d{2}/\d{4})\s*(?:-|al|a)\s*(\d{2}/\d{2}/\d{4})",
         _strip_accents(target_text),
         re.IGNORECASE,
     )
@@ -399,6 +422,17 @@ def addPolizaPacificoGenerales_V4(filepath):
             break
 
     data["producto"] = _extract_producto(lines, policy_line_idx, target_text)
+
+    # Priorizar etiquetas explícitas del aviso sobre palabras de las cláusulas.
+    # El ramo de accidentes personales no se deduce del nombre del cliente.
+    producto_exp = re.search(r"(?im)^\s*Producto[ \t]*:[ \t]*([^\r\n]+)", target_text)
+    es_accidentes = bool(producto_exp and _normalize_for_match(producto_exp.group(1)) == "accidentes personales")
+    if es_accidentes:
+        data["producto"] = "ACCIDENTES PERSONALES"
+        asegurado_exp = re.search(r"(?im)^\s*Asegurado[ \t]*:[ \t]*([^\r\n]+)", target_text)
+        if asegurado_exp:
+            data["asegurado"] = asegurado_exp.group(1).strip().upper()
+
 
     data["prima_neta"] = _extract_concept_amount(
         target_text,
@@ -437,7 +471,9 @@ def addPolizaPacificoGenerales_V4(filepath):
 
     prod_low = _normalize_for_match(data["producto"])
     full_low = _normalize_for_match(full_text)
-    if "cascos" in prod_low or "cascos" in full_low:
+    if es_accidentes:
+        data["ramo"] = "ACCIDENTES PERSONALES"
+    elif "cascos" in prod_low or "cascos" in full_low:
         data["ramo"] = "CASCOS MARITIMOS"
     elif "multiriesgo" in prod_low or "multiriesgo" in full_low:
         data["ramo"] = "MULTIRIESGO"

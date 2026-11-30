@@ -685,6 +685,23 @@
     const cache = new Map();
     let topAsegurada = (aseguradaTopEl?.value || '').trim();
 
+    // Consultar pólizas únicas en paralelo, con un máximo de 4 solicitudes.
+    const unique = new Map();
+    for (const item of list) {
+      if (!item) continue;
+      const poliza = String(item.numero_poliza || item.poliza || '').trim();
+      const key = normalizePolicyLookupKey(poliza);
+      if (key && !unique.has(key)) unique.set(key, poliza);
+    }
+    const entries = Array.from(unique.entries());
+    let cursor = 0;
+    await Promise.all(Array.from({ length: Math.min(4, entries.length) }, async () => {
+      while (cursor < entries.length) {
+        const [key, poliza] = entries[cursor++];
+        cache.set(key, await fetchPolicyDataByPoliza(poliza));
+      }
+    }));
+
     for (const item of list) {
       if (!item) continue;
       if (!topAsegurada && String(item.asegurada || '').trim() !== '') {
@@ -694,10 +711,6 @@
       const poliza = String(item.numero_poliza || item.poliza || '').trim();
       const key = normalizePolicyLookupKey(poliza);
       if (!key) continue;
-
-      if (!cache.has(key)) {
-        cache.set(key, await fetchPolicyDataByPoliza(poliza));
-      }
 
       const policyData = cache.get(key);
       if (!policyData) continue;
@@ -3402,7 +3415,9 @@
     fd.append('file', file);
     if (issuerEl && issuerEl.value) fd.append('issuer', issuerEl.value);
     if (password) fd.append('pdf_password', password);
-    fd.append('debug', '1');
+    fd.append('include_cuota_meta', '1');
+    // Debug únicamente si se activa explícitamente en la consola.
+    if (window.PDF_EXTRACTION_DEBUG === true) fd.append('debug', '1');
     return fd;
   }
   async function uploadPdfSingleWithPasswordFlow(file) {
@@ -3429,6 +3444,8 @@
       const msg = typeof payload === 'string' ? payload : (payload && payload.error) || 'Error al extraer datos.';
       return { ok: false, action: 'error', errorMsg: msg };
     }
+    const serverTiming = r.headers.get('Server-Timing');
+    if (serverTiming) console.info('[PDF servidor ms]', serverTiming);
     return { ok: true, action: 'ok', payload, response: r };
   }
   function __extractItemsFromPayload(payload) {
@@ -3583,23 +3600,32 @@
         if (p) { firstProvider = p; setIssuerFromProvider(p); break; }
       }
     }
+    const tIssuer = performance.now();
     newItemsProcessed = await inferIssuerForItems(newItemsProcessed, firstProvider || '');
+    console.info('[PDF tiempo] Aseguradora ms:', Math.round(performance.now() - tIssuer));
+    const tPolicy = performance.now();
     newItemsProcessed = await hydratePolicyDataFromPolizas(newItemsProcessed);
+    console.info('[PDF tiempo] Historial ms:', Math.round(performance.now() - tPolicy));
 
     const combined = appendMode ? baseItems.concat(newItemsProcessed) : newItemsProcessed;
     extractedItems = combined;
+    const tRender = performance.now();
     render(extractedItems);
+    console.info('[PDF tiempo] Render ms:', Math.round(performance.now() - tRender));
+    const tCuotas = performance.now();
 
     try {
       const hasAnyCuotas = (extractedItems || []).some(it => Array.isArray(it.cuotas) && it.cuotas.length > 0);
       if (!hasAnyCuotas && sourceFilesArr && sourceFilesArr.length) {
         const lastFile = sourceFilesArr[sourceFilesArr.length - 1];
         if (lastFile) {
-          const meta = await extractFacturaMetaFromFile(lastFile);
+          const meta = sourceFilesArr._cuotaMeta?.get(lastFile) ?? await extractFacturaMetaFromFile(lastFile);
           if (meta && Array.isArray(meta.cuotas) && meta.cuotas.length > 0) applyFacturaMeta(meta);
         }
       }
     } catch (e) { console.error('Error extracting cronograma de cuotas:', e); }
+    console.info('[PDF tiempo] Cuotas ms:', Math.round(performance.now() - tCuotas));
+    const tCommission = performance.now();
 
     try {
       const indices = appendMode
@@ -3613,6 +3639,7 @@
       });
       await Promise.all(fillPromises);
     } catch (e) { console.error('Error autocompleting commissions:', e); }
+    console.info('[PDF tiempo] Comisiones ms:', Math.round(performance.now() - tCommission));
 
     const elapsedSecs = ((performance.now() - startTsForElapsed) / 1000).toFixed(2);
     if (hint) {
@@ -3668,6 +3695,7 @@
     const errors = [];
     const processedFilesForMeta = [];
     processedFilesForMeta._providers = [];
+    processedFilesForMeta._cuotaMeta = new Map();
     let processedOkCount = 0;
 
     try {
@@ -3676,7 +3704,9 @@
         setLoadingSwalProgress(i + 1, totalN, file ? file.name : '', appendMode ? 'Subiendo (modo acumular)…' : 'Subiendo…');
         let result;
         try {
+          const tUpload = performance.now();
           result = await uploadPdfSingleWithPasswordFlow(file);
+          console.info('[PDF tiempo] Upload y extracción ms:', Math.round(performance.now() - tUpload));
         } catch (netErr) {
           console.error('[upload] network error for file', (file && file.name), netErr);
           errors.push({ name: (file && file.name) || `PDF ${i+1}`, msg: 'No se pudo conectar con el servidor.' });
@@ -3703,6 +3733,9 @@
         if (payload && typeof payload.filename === 'string') lastUploadedFilename = payload.filename;
         if (payload && payload.provider) processedFilesForMeta._providers.push(payload.provider);
         processedFilesForMeta.push(file);
+        if (payload && payload.cuota_meta && typeof payload.cuota_meta === 'object') {
+          processedFilesForMeta._cuotaMeta.set(file, normalizeFacturaMeta(payload.cuota_meta));
+        }
         processedOkCount++;
         let pdfItems = __extractItemsFromPayload(payload);
         pdfItems.forEach(item => {
@@ -4695,6 +4728,19 @@
     const td = getTd(index, field);
     if (td) td.textContent = value || '';
   }
+  function normalizeFacturaMeta(d) {
+      const cuotas = Array.isArray(d.cuotas) ? d.cuotas : [];
+      const factura = d.factura || '';
+      const fecha_pago = d.fecha_pago || d.fecha_vencimiento || '';
+      const kind = (cuotas && cuotas.length > 0 && !factura && !fecha_pago) ? 'CONVENIO' : ((factura || fecha_pago) ? 'FACTURA' : '');
+      return {
+        kind,
+        factura,
+        fecha_pago,
+        fecha_vencimiento: d.fecha_vencimiento || '',
+        cuotas
+      };
+  }
   async function extractFacturaMetaFromFile(file) {
     try {
       const fd = new FormData();
@@ -4707,17 +4753,7 @@
         return { kind: '', factura: '', fecha_pago: '' };
       }
       const d = (payload && payload.data) ? payload.data : {};
-      const cuotas = Array.isArray(d.cuotas) ? d.cuotas : [];
-      const factura = d.factura || '';
-      const fecha_pago = d.fecha_pago || d.fecha_vencimiento || '';
-      const kind = (cuotas && cuotas.length > 0 && !factura && !fecha_pago) ? 'CONVENIO' : ((factura || fecha_pago) ? 'FACTURA' : '');
-      return {
-        kind,
-        factura,
-        fecha_pago,
-        fecha_vencimiento: d.fecha_vencimiento || '',
-        cuotas
-      };
+      return normalizeFacturaMeta(d);
     } catch (_) {
       return { kind: '', factura: '', fecha_pago: '' };
     }

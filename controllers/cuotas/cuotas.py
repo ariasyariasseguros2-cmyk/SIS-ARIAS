@@ -1940,7 +1940,9 @@ def hard_delete_cuota(cuota_id: int) -> Tuple[bool, str, str]:
         print(f"Error hard deleting cuota: {e}")
         return False, str(e), ""
 
-def extract_cuota_from_pdf(filepath: str) -> Dict[str, str]:
+def extract_cuota_from_pdf(filepath: str, *, text_override=None) -> Dict[str, str]:
+    if text_override is not None:
+        return _extract_cuota_from_text(text_override)
     import re
     text = ""
     try:
@@ -1986,6 +1988,10 @@ def extract_cuota_from_pdf(filepath: str) -> Dict[str, str]:
         print(f"Error extracting text: {e}")
         return {}
 
+    return _extract_cuota_from_text(text)
+
+def _extract_cuota_from_text(text: str) -> Dict[str, str]:
+    import re
     def _normalize_pdf_text(t: str) -> str:
         t = t.replace('\ufeff', '')
         t = t.replace('\u200b', '').replace('\u200c', '').replace('\u200d', '')
