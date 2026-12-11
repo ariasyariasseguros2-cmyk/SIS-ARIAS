@@ -10,7 +10,7 @@
     <link rel="icon" type="image/x-icon" href="{{ url_for('main.serve_img', filename='icono.ico') }}">
     <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('main.serve_img', filename='icono.ico') }}">
     <link rel="apple-touch-icon" href="{{ url_for('main.serve_img', filename='icono.ico') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/global-client-search.css') }}?v=1">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/global-client-search.css') }}?v=2">
     {% block extra_css %}{% endblock %}
 </head>
 <body>
@@ -281,6 +281,21 @@
                 {% block content %}{% endblock %}
             </section>
         </main>
+    </div>
+
+    <div id="floatingClientSearch" class="gcs-floating" hidden>
+        <section id="floatingClientPanel" class="gcs-floating-panel" aria-label="Buscar clientes" hidden>
+            <div class="gcs-floating-heading">
+                <span><i class="bi bi-people-fill" aria-hidden="true"></i> Buscar clientes</span>
+                <button id="floatingClientClose" type="button" class="gcs-floating-close" aria-label="Cerrar búsqueda"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+            </div>
+            <div class="gcs-input"><i class="bi bi-search" aria-hidden="true"></i><input id="floatingClientInput" type="search" maxlength="100" autocomplete="off" placeholder="Buscar cliente, DNI, RUC..." aria-label="Buscar cliente" aria-controls="floatingClientResults" aria-expanded="false"></div>
+            <div id="floatingClientResults" class="gcs-results" hidden aria-live="polite"></div>
+        </section>
+        <button id="floatingClientToggle" class="gcs-floating-toggle" type="button" aria-label="Buscar clientes" title="Buscar clientes" aria-controls="floatingClientPanel" aria-expanded="false">
+            <span class="gcs-floating-icon" aria-hidden="true"><i class="bi bi-people-fill"></i><i class="bi bi-search"></i></span>
+            <span class="gcs-floating-label">Buscar cliente</span>
+        </button>
     </div>
 
 {% block before_js %}{% endblock %}
@@ -689,6 +704,6 @@
 {% block extra_js_bottom %}
 <script src="{{ url_for('static', filename='js/dashboard.js') }}?v=20261130-3"></script>
 {% endblock %}
-<script src="{{ url_for('static', filename='js/global-client-search.js') }}?v=1" defer></script>
+<script src="{{ url_for('static', filename='js/global-client-search.js') }}?v=2" defer></script>
 </body>
 </html>
