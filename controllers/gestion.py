@@ -232,3 +232,89 @@ def get_gestion_rows(fecha_desde=None, fecha_hasta=None, orden_fechas='ASC', lim
                 conn.close()
             except Exception:
                 pass
+
+
+def buscar_registro_gestion(search):
+    """Consulta exacta, sin filtros de vencimiento, solo cuando no hay cuotas visibles."""
+    needle = str(search or '').strip()
+    if not needle:
+        return {'ok': True, 'rows': []}
+    conn = cursor = None
+
+    def plain(column):
+        # Las columnas proceden exclusivamente de constantes internas.
+        return f"""TRIM(CONVERT(COALESCE(
+            CAST(AES_DECRYPT(FROM_BASE64({column}), @SIS_KEY) AS CHAR),
+            CAST(AES_DECRYPT({column}, @SIS_KEY) AS CHAR),
+            {column}) USING utf8mb4)) COLLATE utf8mb4_0900_ai_ci"""
+
+    def equal(expression):
+        return f"{expression} = TRIM(CONVERT(%s USING utf8mb4)) COLLATE utf8mb4_0900_ai_ci"
+
+    poliza, recibo, cupon = plain('p.poliza'), plain('p.recibo'), plain('c.cupon')
+    cuota_poliza = plain('c.poliza')
+    factura = "TRIM(CONVERT(COALESCE(c.factura, '') USING utf8mb4)) COLLATE utf8mb4_0900_ai_ci"
+    try:
+        conn = get_connection()
+        cursor = conn.cursor(dictionary=True)
+        # Incluye pólizas sin cuotas y registros históricos. No modifica datos.
+        cursor.execute(f"""
+            SELECT p.idPoliza, c.idCuota, {poliza} AS poliza,
+                   {recibo} AS recibo, {cupon} AS cupon,
+                   {plain('cl.razon_social')} AS contratante, p.cia AS compania,
+                   p.estado AS estado_poliza, p.activo AS poliza_activa,
+                   p.anulado, p.prima_anulada, c.activo AS cuota_activa,
+                   c.factura, c.fecha_pago, c.numero_cuota
+            FROM polizas p
+            LEFT JOIN clientes cl ON cl.idCliente = p.cliente_id
+            LEFT JOIN cuotas c ON c.poliza_id = p.idPoliza
+            WHERE ({equal(poliza)} OR {equal(recibo)}
+                   OR {equal(cupon)} OR {equal(factura)})
+            ORDER BY p.idPoliza DESC, c.idCuota DESC
+        """, (needle,) * 4)
+        rows = cursor.fetchall()
+        # Cuotas antiguas sin vínculo directo a la póliza (incluye grupos).
+        cursor.execute(f"""
+            SELECT NULL AS idPoliza, c.idCuota, {cuota_poliza} AS poliza,
+                   NULL AS recibo, {cupon} AS cupon,
+                   NULL AS contratante, NULL AS compania,
+                   NULL AS estado_poliza, NULL AS poliza_activa,
+                   NULL AS anulado, NULL AS prima_anulada, c.activo AS cuota_activa,
+                   c.factura, c.fecha_pago, c.numero_cuota
+            FROM cuotas c
+            WHERE c.poliza_id IS NULL
+              AND ({equal(cuota_poliza)} OR {equal(cupon)} OR {equal(factura)})
+            ORDER BY c.idCuota DESC
+        """, (needle,) * 3)
+        rows.extend(cursor.fetchall())
+        for row in rows:
+            estado = str(row.get('estado_poliza') or '').strip().upper()
+            factura_num = str(row.get('factura') or '').strip()
+            row['factura'] = factura_num
+            if (row.get('poliza_activa') == 0 or row.get('anulado') == 1
+                    or row.get('prima_anulada') == 1 or row.get('cuota_activa') == 0
+                    or estado in ('ANULADO', 'ANULADA')):
+                row['situacion'] = 'anulado'
+            elif factura_num:
+                row['situacion'] = 'facturado'
+            elif row.get('fecha_pago') or (row.get('idCuota') is None and estado in ('PAGADO', 'CANCELADO')):
+                row['situacion'] = 'pagado'
+            elif row.get('idCuota') is not None:
+                row['situacion'] = 'pendiente'
+            else:
+                row['situacion'] = 'registrado'
+        return {'ok': True, 'rows': rows}
+    except Exception as exc:
+        print(f"Error buscando registro histórico de gestión: {exc}")
+        return {'ok': False, 'rows': []}
+    finally:
+        if cursor is not None:
+            try:
+                cursor.close()
+            except Exception:
+                pass
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass

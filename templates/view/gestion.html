@@ -985,14 +985,49 @@
             <p class="mb-0">Intenta nuevamente. No se ha podido comprobar si existen cuotas.</p>
         </div>
     </div>
+    {% elif not rows and gestion_historial %}
+    {% for registro in gestion_historial %}
+    {% set situacion = registro.situacion %}
+    <div class="alert {{ 'alert-success' if situacion in ['facturado', 'pagado'] else ('alert-warning' if situacion == 'anulado' else 'alert-info') }} d-flex align-items-start gap-3" role="alert">
+        <i class="bi {{ 'bi-check-circle-fill' if situacion in ['facturado', 'pagado'] else ('bi-exclamation-triangle-fill' if situacion == 'anulado' else 'bi-info-circle-fill') }} fs-4" aria-hidden="true"></i>
+        <div>
+            <h5 class="alert-heading mb-1">
+                {% if situacion == 'facturado' %}Esta factura ya está registrada
+                {% elif situacion == 'pagado' %}Este registro ya está pagado
+                {% elif situacion == 'anulado' %}Este registro está anulado o inactivo
+                {% elif situacion == 'pendiente' %}La cuota existe, pero no coincide con los filtros actuales
+                {% else %}Este registro ya existe{% endif %}
+            </h5>
+            <p class="mb-2">Se encontró una coincidencia para <strong>{{ q }}</strong>.
+                {% if situacion == 'facturado' %} Verifica la factura antes de volver a registrarla.
+                {% elif situacion == 'pagado' %} No se encuentra pendiente en Gestión de Cobranzas.
+                {% elif situacion == 'registrado' %} No se encontró una cuota vinculada; verifica su registro.
+                {% elif situacion == 'pendiente' %} Revisa el rango de vencimiento seleccionado.{% endif %}
+            </p>
+            <div class="d-flex flex-wrap gap-3 small mb-2">
+                {% if registro.contratante %}<span><strong>Cliente:</strong> {{ registro.contratante }}</span>{% endif %}
+                {% if registro.compania %}<span><strong>Cía:</strong> {{ registro.compania }}</span>{% endif %}
+                {% if registro.poliza %}<span><strong>Póliza:</strong> {{ registro.poliza }}</span>{% endif %}
+                {% if registro.recibo %}<span><strong>Recibo:</strong> {{ registro.recibo }}</span>{% endif %}
+                {% if registro.cupon %}<span><strong>Cupón:</strong> {{ registro.cupon }}</span>{% endif %}
+                {% if registro.numero_cuota is not none %}<span><strong>Cuota:</strong> {{ registro.numero_cuota }}</span>{% endif %}
+                {% if registro.factura %}<span><strong>Factura:</strong> {{ registro.factura }}</span>{% endif %}
+                {% if registro.fecha_pago %}<span><strong>Fecha de pago:</strong> {{ registro.fecha_pago.strftime('%d-%m-%Y') if registro.fecha_pago.strftime is defined else registro.fecha_pago }}</span>{% endif %}
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+    <a class="btn btn-sm btn-outline-secondary mb-3" href="{{ url_for('main.gestion') }}">
+        <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Limpiar búsqueda
+    </a>
     {% elif not rows %}
     <div class="alert {{ 'alert-warning' if q or fecha_desde or fecha_hasta else 'alert-info' }} d-flex align-items-start gap-3" role="alert">
         <i class="bi {{ 'bi-exclamation-triangle-fill' if q or fecha_desde or fecha_hasta else 'bi-info-circle-fill' }} fs-4" aria-hidden="true"></i>
         <div>
             <h5 class="alert-heading mb-1">{% if q %}No se encontraron resultados{% else %}No hay cuotas pendientes{% endif %}</h5>
             {% if q %}
-            <p class="mb-1">No se encontraron cuotas pendientes que coincidan con <strong>{{ q }}</strong>{% if fecha_desde or fecha_hasta %} y las fechas seleccionadas{% endif %}.</p>
-            <p class="mb-2">Verifica el número de póliza, recibo o cupón. Es posible que la cuota ya esté pagada o anulada.</p>
+            <p class="mb-1">No se encontraron cuotas pendientes ni un registro histórico con coincidencia exacta para <strong>{{ q }}</strong>.</p>
+            <p class="mb-2">Verifica el número completo de póliza, recibo o cupón.</p>
             {% elif fecha_desde or fecha_hasta %}
             <p class="mb-2">No hay cuotas pendientes en el rango de fechas seleccionado.</p>
             {% else %}

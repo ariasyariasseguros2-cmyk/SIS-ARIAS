@@ -1186,7 +1186,7 @@ def gestion():
     if limit is not None and limit <= 0:
         limit, limit_raw = 20, '20'
 
-    from controllers.gestion import get_gestion_rows
+    from controllers.gestion import get_gestion_rows, buscar_registro_gestion
     data = get_gestion_rows(fecha_desde, fecha_hasta, orden_fechas, limit, page_num, q)
     rows = data.get('rows', [])
     total = data.get('total', 0)
@@ -1223,6 +1223,10 @@ def gestion():
     from datetime import datetime
     today = datetime.utcnow().date().isoformat()
 
+    historial = {'ok': True, 'rows': []}
+    if q and data.get('ok') and not rows:
+        historial = buscar_registro_gestion(q)
+
     return render_template(
         'view/gestion.html',
         rows=rows,
@@ -1234,7 +1238,8 @@ def gestion():
         pagination=pagination,
         page_numbers=page_numbers,
         today=today,
-        gestion_query_error=not data.get('ok', False)
+        gestion_query_error=not data.get('ok', False) or not historial['ok'],
+        gestion_historial=historial['rows']
     )
 from controllers.reportes.reporte_archivos_poliza import bp as reporte_archivos_bp
 bp.register_blueprint(reporte_archivos_bp)
