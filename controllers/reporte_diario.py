@@ -113,6 +113,9 @@ def get_reporte_diario_data(filters=None):
         sql = sql.format(where_clause=where_clause)
         cur.execute(sql, tuple(params))
         for row in cur.fetchall():
+            # Compatibilidad con estados de pago guardados por versiones anteriores.
+            if (row.get("estado") or "").strip().upper() == "CANCELADO":
+                row["estado"] = "PAGADO"
             for k, v in row.items():
                 if isinstance(v, Decimal):
                     row[k] = float(v)

@@ -1523,7 +1523,7 @@ def update_cuota_cupon(data: Dict[str, object]) -> Tuple[bool, str]:
             )
             row3 = cur.fetchone()
             pendientes = row3[0] if row3 and row3[0] is not None else 0
-            nuevo_estado = 'PENDIENTE' if pendientes > 0 else 'CANCELADO'
+            nuevo_estado = 'PENDIENTE' if pendientes > 0 else 'PAGADO'
             cur.execute(
                 "UPDATE polizas SET estado = %s WHERE idPoliza = %s",
                 (nuevo_estado, target_poliza_id),
