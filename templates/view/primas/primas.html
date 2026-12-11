@@ -3,9 +3,9 @@
 {% block html_title %}Primas | SIS-ARIAS{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/primas/primas.css', v='20260923') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/primas/editar-primas.css', v='20260923') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/primas/Mostrar-detalles-primas.css', v='20260923') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/primas/primas.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/primas/editar-primas.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/primas/Mostrar-detalles-primas.css') }}">
 {% endblock %}
 
 {% block page_title %}{% endblock %}
@@ -393,6 +393,6 @@
 
 {% block extra_js_bottom %}
 {{ super() }}
-<script src="{{ url_for('static', filename='js/primas/editar-primas.js', v='20260923') }}"></script>
-<script src="{{ url_for('static', filename='js/primas/primas.js', v='20260923-2') }}"></script>
+<script src="{{ url_for('static', filename='js/primas/editar-primas.js') }}"></script>
+<script src="{{ url_for('static', filename='js/primas/primas.js') }}"></script>
 {% endblock %}

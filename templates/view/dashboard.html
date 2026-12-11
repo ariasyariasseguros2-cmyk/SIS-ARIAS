@@ -6,7 +6,7 @@
 {% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}?v=20260928-1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
 {% endblock %}
 
 {% block content %}
@@ -259,6 +259,6 @@
         distribution: {{ distribution | tojson }}
     };
 </script>
-<script src="{{ url_for('static', filename='js/dashboard_home.js') }}?v=20260928-2"></script>
+<script src="{{ url_for('static', filename='js/dashboard_home.js') }}"></script>
 {% endif %}
 {% endblock %}

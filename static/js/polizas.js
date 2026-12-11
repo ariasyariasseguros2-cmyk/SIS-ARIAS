@@ -614,9 +614,9 @@
             bsModal.show();
 
             try {
-              ensureStylesheet('/static/css/editar-poliza.css');
+              ensureStylesheet(window.editarPolizaAssets.css);
               await ensureScript('https://cdn.jsdelivr.net/npm/sweetalert2@11');
-              await ensureScript('/static/js/editar-poliza.js');
+              await ensureScript(window.editarPolizaAssets.js);
             } catch (e) {
               console.error(e);
             }

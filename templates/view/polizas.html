@@ -350,13 +350,17 @@
 {% block before_js %}
 <script>
     window.currentPage = "polizas";
+    window.editarPolizaAssets = {
+        css: {{ url_for('static', filename='css/editar-poliza.css') | tojson }},
+        js: {{ url_for('static', filename='js/editar-poliza.js') | tojson }}
+    };
 </script>
 {% endblock %}
 
 {% block extra_js_bottom %}
 {{ super() }}
-<script src="{{ url_for('static', filename='js/polizas.js') }}?v=20260923-3"></script>
-<script src="{{ url_for('static', filename='js/renovar-poliza.js') }}?v=20260805-1"></script>
+<script src="{{ url_for('static', filename='js/polizas.js') }}"></script>
+<script src="{{ url_for('static', filename='js/renovar-poliza.js') }}"></script>
 {% if highlight_id %}
 {% endif %}
 {% endblock %}

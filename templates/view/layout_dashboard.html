@@ -10,7 +10,7 @@
     <link rel="icon" type="image/x-icon" href="{{ url_for('main.serve_img', filename='icono.ico') }}">
     <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('main.serve_img', filename='icono.ico') }}">
     <link rel="apple-touch-icon" href="{{ url_for('main.serve_img', filename='icono.ico') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/global-client-search.css') }}?v=2">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/global-client-search.css') }}">
     {% block extra_css %}{% endblock %}
 </head>
 <body>
@@ -702,8 +702,8 @@
     });
 </script>
 {% block extra_js_bottom %}
-<script src="{{ url_for('static', filename='js/dashboard.js') }}?v=20261130-3"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
 {% endblock %}
-<script src="{{ url_for('static', filename='js/global-client-search.js') }}?v=2" defer></script>
+<script src="{{ url_for('static', filename='js/global-client-search.js') }}" defer></script>
 </body>
 </html>

@@ -6,8 +6,10 @@ import unicodedata
 from datetime import timedelta
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify
 from routes.route import bp as main_bp
+from utils.asset_versioning import init_asset_versioning
 
 app = Flask(__name__)
+init_asset_versioning(app)
 app.secret_key = os.environ.get('SIS_ARIAS_SECRET_KEY') or 'cambia-esta-secret'  # Cambia esta clave por una segura
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024
 # Diagnóstico desactivado
@@ -147,6 +149,9 @@ def require_login():
 @app.after_request
 def disable_cache(response):
     if request.path.startswith('/static/'):
+        # Las URLs versionadas se actualizan solas; las antiguas se revalidan.
+        if request.path.lower().endswith(('.css', '.js', '.mjs')):
+            response.headers['Cache-Control'] = 'no-cache, must-revalidate'
         return response
     response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
     response.headers['Pragma'] = 'no-cache'

@@ -9,7 +9,7 @@
       document.documentElement.setAttribute('data-theme', savedTheme);
     })();
   </script>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/anadir.poliza.css') }}?v=20260826-2">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/anadir.poliza.css') }}">
   <style>
     .page {
       padding: 0;
@@ -473,28 +473,28 @@
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
   <!-- Company scripts (preserve order + IDs) -->
-  <script src="{{ url_for('static', filename='js/addPacificoGenerales_V2.js') }}?v=1"></script>
-  <script src="{{ url_for('static', filename='js/polizas/mapfre/addPolizaMapfre.js') }}?v=1"></script>
-  <script src="{{ url_for('static', filename='js/polizas/pacifico/addPolizaPacifico.js') }}?v=1"></script>
-  <script src="{{ url_for('static', filename='js/polizas/rimac/addPolizaRimac.js') }}?v=1"></script>
-  <script src="{{ url_for('static', filename='js/polizas/positiva/addPolizaPositiva.js') }}?v=1"></script>
-  <script src="{{ url_for('static', filename='js/addProctectaPensionEmision.js') }}?v=1"></script>
-  <script src="{{ url_for('static', filename='js/addCrecer_vida_ley_pocos_datos.js') }}?v=1"></script>
-  <script src="{{ url_for('static', filename='js/addLPVSALUD.js') }}?v=1"></script>
-  <script src="{{ url_for('static', filename='js/addLPVPENSION.js') }}?v=1"></script>
-  <script src="{{ url_for('static', filename='js/addLPVLEY.js') }}?v=1"></script>
-  <script src="{{ url_for('static', filename='js/addMapfrePoliza.js') }}?v=1"></script>
-  <script src="{{ url_for('static', filename='js/addMapfreVidaLey.js') }}?v=1"></script>
-  <script src="{{ url_for('static', filename='js/addSanitasSalud.js') }}?v=1"></script>
-  <script src="{{ url_for('static', filename='js/addProctectaPension.js') }}?v=1"></script>
-  <script src="{{ url_for('static', filename='js/addPacifico.js') }}?v=1"></script>
-  <script src="{{ url_for('static', filename='js/addPacificoSalud.js') }}?v=1"></script>
-  <script src="{{ url_for('static', filename='js/addPacificoVidaLey.js') }}?v=1"></script>
-  <script src="{{ url_for('static', filename='js/addCrecerPension.js') }}?v=1"></script>
-  <script src="{{ url_for('static', filename='js/addCrecerVidaLey.js') }}?v=1"></script>
+  <script src="{{ url_for('static', filename='js/addPacificoGenerales_V2.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/polizas/mapfre/addPolizaMapfre.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/polizas/pacifico/addPolizaPacifico.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/polizas/rimac/addPolizaRimac.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/polizas/positiva/addPolizaPositiva.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/addProctectaPensionEmision.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/addCrecer_vida_ley_pocos_datos.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/addLPVSALUD.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/addLPVPENSION.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/addLPVLEY.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/addMapfrePoliza.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/addMapfreVidaLey.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/addSanitasSalud.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/addProctectaPension.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/addPacifico.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/addPacificoSalud.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/addPacificoVidaLey.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/addCrecerPension.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/addCrecerVidaLey.js') }}"></script>
   
   <!-- Main + Sincronizador bottom buttons (cache bust v2) -->
-  <script src="{{ url_for('static', filename='js/anadir.poliza.js') }}?v=20261125-7" defer></script>
+  <script src="{{ url_for('static', filename='js/anadir.poliza.js') }}" defer></script>
   <script>
     document.addEventListener('DOMContentLoaded', function () {
       const saveLegacy   = document.getElementById('btnSave');

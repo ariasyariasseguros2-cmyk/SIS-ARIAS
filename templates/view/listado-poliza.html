@@ -3,8 +3,8 @@
 {% block html_title %}Pólizas | Listado{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/polizas.css') }}?v=20260917-1">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/listado-poliza.css') }}?v=20260917-1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/polizas.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/listado-poliza.css') }}">
 {% endblock %}
 
 {% block page_title %}  {% endblock %}
@@ -336,8 +336,8 @@
 
 {% block extra_js_bottom %}
 {{ super() }}
-<script src="{{ url_for('static', filename='js/renovar-poliza.js') }}?v=20260807-2"></script>
-<script src="{{ url_for('static', filename='js/listado-poliza.js') }}?v=20260923-3"></script>
+<script src="{{ url_for('static', filename='js/renovar-poliza.js') }}"></script>
+<script src="{{ url_for('static', filename='js/listado-poliza.js') }}"></script>
 {% if highlight_id %}
 {% endif %}
 {% endblock %}
