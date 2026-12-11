@@ -920,7 +920,7 @@
                 </div>
             </div>
             <div class="table-header-actions">
-                {% if rows and rows|length > 0 %}
+                {% if not gestion_query_error %}
                 <span class="stat-pill"><i class="bi-people-fill"></i> {{ rows|length }} registros</span>
                 {% endif %}
             </div>
@@ -971,12 +971,41 @@
                         {% endif %}
                     </div>
                 </div>
-                <input type="hidden" name="page" value="{{ pagination.page if pagination else 1 }}">
+                <input type="hidden" name="page" value="1">
                 </div>
             </form>
         </div>
     </div>
 
+    {% if gestion_query_error %}
+    <div class="alert alert-danger d-flex align-items-start gap-3" role="alert">
+        <i class="bi bi-exclamation-circle-fill fs-4" aria-hidden="true"></i>
+        <div>
+            <h5 class="alert-heading mb-1">No se pudo realizar la consulta</h5>
+            <p class="mb-0">Intenta nuevamente. No se ha podido comprobar si existen cuotas.</p>
+        </div>
+    </div>
+    {% elif not rows %}
+    <div class="alert {{ 'alert-warning' if q or fecha_desde or fecha_hasta else 'alert-info' }} d-flex align-items-start gap-3" role="alert">
+        <i class="bi {{ 'bi-exclamation-triangle-fill' if q or fecha_desde or fecha_hasta else 'bi-info-circle-fill' }} fs-4" aria-hidden="true"></i>
+        <div>
+            <h5 class="alert-heading mb-1">{% if q %}No se encontraron resultados{% else %}No hay cuotas pendientes{% endif %}</h5>
+            {% if q %}
+            <p class="mb-1">No se encontraron cuotas pendientes que coincidan con <strong>{{ q }}</strong>{% if fecha_desde or fecha_hasta %} y las fechas seleccionadas{% endif %}.</p>
+            <p class="mb-2">Verifica el número de póliza, recibo o cupón. Es posible que la cuota ya esté pagada o anulada.</p>
+            {% elif fecha_desde or fecha_hasta %}
+            <p class="mb-2">No hay cuotas pendientes en el rango de fechas seleccionado.</p>
+            {% else %}
+            <p class="mb-0">No hay cuotas pendientes para mostrar en Gestión de Cobranzas.</p>
+            {% endif %}
+            {% if q or fecha_desde or fecha_hasta %}
+            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('main.gestion') }}">
+                <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Limpiar búsqueda
+            </a>
+            {% endif %}
+        </div>
+    </div>
+    {% else %}
     <!-- TABLE CARD -->
     <div class="card-pro">
         <div class="card-header-pro">
@@ -1121,16 +1150,6 @@
                             </button>
                         </td>
                     </tr>
-                    {% else %}
-                    <tr class="empty-row">
-                        <td colspan="11">
-                            <div class="empty-state">
-                                <div class="empty-icon"><i class="bi-inbox"></i></div>
-                                <h5>No se encontraron registros</h5>
-                                <p>No hay cuotas ni vencimientos para mostrar con los filtros actuales. Intenta ajustar las fechas o la búsqueda.</p>
-                            </div>
-                        </td>
-                    </tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -1198,6 +1217,7 @@
         </div>
         {% endif %}
     </div>
+    {% endif %}
 </div>
 </div>
 

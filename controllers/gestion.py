@@ -2,6 +2,8 @@ from models.db import get_connection
 from utils.financiamiento_grupal_reportes import enrich_rows_with_fg_metadata
 
 def get_gestion_rows(fecha_desde=None, fecha_hasta=None, orden_fechas='ASC', limit=None, page=1, search=None):
+    conn = None
+    cursor = None
     try:
         conn = get_connection()
         cursor = conn.cursor(dictionary=True)
@@ -49,6 +51,13 @@ def get_gestion_rows(fecha_desde=None, fecha_hasta=None, orden_fechas='ASC', lim
                         p.poliza
                     ) USING utf8mb4
                 ) COLLATE utf8mb4_0900_ai_ci as poliza,
+                CONVERT(
+                    COALESCE(
+                        CAST(AES_DECRYPT(FROM_BASE64(p.recibo), @SIS_KEY) AS CHAR),
+                        CAST(AES_DECRYPT(p.recibo, @SIS_KEY) AS CHAR),
+                        p.recibo
+                    ) USING utf8mb4
+                ) COLLATE utf8mb4_0900_ai_ci as recibo,
                 p.cia as compania,
                 COALESCE(p.ramos_producto, p.ramo) as producto,
                 p.vig_desde,
@@ -170,6 +179,7 @@ def get_gestion_rows(fecha_desde=None, fecha_hasta=None, orden_fechas='ASC', lim
                 row['poliza'] = f"{row.get('poliza_fg_prefijo') or 'FG-'}{row.get('poliza_fg_numero')}"
             row['cupon'] = _clean_text(row.get('cupon'))
             row['poliza'] = _clean_text(row.get('poliza'))
+            row['recibo'] = _clean_text(row.get('recibo'))
             row['compania'] = _clean_text(row.get('compania'))
             row['contratante'] = _clean_text(row.get('contratante'))
 
@@ -194,6 +204,7 @@ def get_gestion_rows(fecha_desde=None, fecha_hasta=None, orden_fechas='ASC', lim
                 row for row in rows
                 if needle in str(row.get('poliza') or '').lower()
                 or needle in str(row.get('cupon') or '').lower()
+                or needle in str(row.get('recibo') or '').lower()
                 or needle in str(row.get('polizas_relacionadas') or '').lower()
             ]
             total = len(rows)
@@ -206,10 +217,18 @@ def get_gestion_rows(fecha_desde=None, fecha_hasta=None, orden_fechas='ASC', lim
                 offset = (page - 1) * limit
                 rows = rows[offset:offset + limit]
 
-        cursor.close()  
-        conn.close()
-        
-        return {'rows': rows, 'total': total}
+        return {'rows': rows, 'total': total, 'ok': True}
     except Exception as e:
         print(f"Error getting gestion rows: {e}")
-        return {'rows': [], 'total': 0}
+        return {'rows': [], 'total': 0, 'ok': False}
+    finally:
+        if cursor is not None:
+            try:
+                cursor.close()
+            except Exception:
+                pass
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass

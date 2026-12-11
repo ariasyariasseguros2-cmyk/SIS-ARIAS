@@ -1182,7 +1182,9 @@ def gestion():
         page_num = int(request.args.get('page') or request.form.get('page') or 1)
     except Exception:
         page_num = 1
-    page_num = max(1, page_num)
+    page_num = 1 if request.method == 'POST' else max(1, page_num)
+    if limit is not None and limit <= 0:
+        limit, limit_raw = 20, '20'
 
     from controllers.gestion import get_gestion_rows
     data = get_gestion_rows(fecha_desde, fecha_hasta, orden_fechas, limit, page_num, q)
@@ -1194,8 +1196,15 @@ def gestion():
         pages = max(1, (total + limit - 1) // limit)
     else:
         pages = 1
-    if pages > 0:
-        page_num = max(1, min(page_num, pages))
+    # Si desaparecieron registros o se pidió una página inexistente,
+    # volver a consultar la última página válida antes de mostrar un aviso.
+    if data.get('ok') and total > 0 and page_num > pages:
+        page_num = pages
+        data = get_gestion_rows(fecha_desde, fecha_hasta, orden_fechas, limit, page_num, q)
+        rows = data.get('rows', [])
+        total = data.get('total', 0)
+        pages = max(1, (total + limit - 1) // limit) if limit else 1
+    page_num = max(1, min(page_num, pages))
     start_index = ((page_num - 1) * (limit or total)) + 1 if total > 0 else 0
     end_index = min(page_num * (limit or total), total) if total > 0 else 0
     pagination = {
@@ -1224,7 +1233,8 @@ def gestion():
         q=q,
         pagination=pagination,
         page_numbers=page_numbers,
-        today=today
+        today=today,
+        gestion_query_error=not data.get('ok', False)
     )
 from controllers.reportes.reporte_archivos_poliza import bp as reporte_archivos_bp
 bp.register_blueprint(reporte_archivos_bp)
