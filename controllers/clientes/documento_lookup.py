@@ -4,6 +4,11 @@ Colocar este contenido en el archivo que actualmente contiene
 consultar_documento_route; no cambiar los imports de las rutas que ya lo llaman.
 """
 import json
+import http.client
+import random
+import time
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 import logging
 import os
 import urllib.error
@@ -147,17 +152,54 @@ def _parse_http_body(raw_body: bytes):
         return {"error": "El proveedor devolvio una respuesta no JSON"}
 
 
+def _retry_after_seconds(value):
+    if not value:
+        return None
+    try:
+        return max(0.0, float(int(value)))
+    except (ValueError, TypeError):
+        try:
+            date = parsedate_to_datetime(value)
+            if date.tzinfo is None:
+                date = date.replace(tzinfo=timezone.utc)
+            return max(0.0, (date - datetime.now(timezone.utc)).total_seconds())
+        except (ValueError, TypeError, OverflowError):
+            return None
+
+
 def _fetch_consultape(url: str, token: str):
+    """Un reintento acotado para fallos transitorios; no insistir ante cuotas."""
     req = urllib.request.Request(
         url,
         headers={"Authorization": f"Bearer {token}", "Accept": "application/json", "User-Agent": USER_AGENT},
         method="GET",
     )
-    try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            return resp.getcode(), _parse_http_body(resp.read())
-    except urllib.error.HTTPError as exc:
-        return exc.code, _parse_http_body(exc.read())
+    etapa = "fecha" if url.endswith("/fecha-nacimiento") else "identidad"
+    for intento in range(1, 3):
+        retry_after = None
+        try:
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                status, body = resp.getcode(), _parse_http_body(resp.read())
+        except urllib.error.HTTPError as exc:
+            status, body = exc.code, _parse_http_body(exc.read())
+            retry_after = _retry_after_seconds(exc.headers.get("Retry-After") if exc.headers else None)
+        except (OSError, http.client.HTTPException) as exc:
+            LOG.warning("[ConsultaPE] etapa=%s intento=%s error=%s", etapa, intento, type(exc).__name__)
+            if intento == 2:
+                raise urllib.error.URLError("fallo temporal de conexion") from None
+            time.sleep(0.4 + random.uniform(0, 0.25))
+            continue
+        LOG.info("[ConsultaPE] etapa=%s intento=%s HTTP=%s", etapa, intento, status)
+        if status == 429:
+            LOG.warning("[ConsultaPE] limite de consultas etapa=%s", etapa)
+            return status, body
+        if status not in (408, 500, 502, 503, 504) or intento == 2:
+            return status, body
+        # No adelantar solicitudes si el proveedor exige una espera larga.
+        if retry_after is not None and retry_after > 1:
+            return status, body
+        time.sleep(max(retry_after or 0, 0.4 + random.uniform(0, 0.25)))
+    raise RuntimeError("Estado de consulta inesperado")
 
 
 def _fetch_factiliza(url: str, token: str, tipo_documento: str, numero_documento: str):
@@ -345,20 +387,24 @@ def consultar_documento_route():
             status, raw = _fetch_consultape(url, token)
             if not isinstance(raw, dict):
                 return jsonify({"ok": False, "error": "Respuesta invalida de ConsultaPE"}), 502
+            if status == 429:
+                return jsonify({"ok": False, "error": "ConsultaPE alcanzo su limite de consultas. Espere antes de volver a buscar; si persiste, revise la cuota del plan."}), 429
+            if status in (408, 500, 502, 503, 504):
+                return jsonify({"ok": False, "error": "ConsultaPE no responde temporalmente. No se pudo verificar el documento; vuelva a consultar mas tarde."}), 503
             if status >= 400:
                 return _provider_error(status, raw, "ConsultaPE")
             if raw.get("success") is False:
                 return jsonify({"ok": False, "error": _pick_first_text(raw, ["message", "mensaje", "error"]) or "La fuente no respondio o el documento no tiene resultados"}), 502
             normalized = _normalize_basic_response(tipo_documento, numero_documento, raw)
             if not normalized.get("nombres") and not normalized.get("apellido_paterno"):
-                return jsonify({"ok": False, "error": "ConsultaPE respondio sin nombres o razon social utilizables"}), 404
+                return jsonify({"ok": False, "error": "ConsultaPE respondio sin datos utilizables. No se pudo verificar el documento; vuelva a consultar."}), 502
             estado_fecha = "no_aplica_ruc"
             if tipo_documento == "DNI":
                 estado_fecha = _completar_nacimiento_consultape(url, token, normalized)
             return jsonify({"ok": True, "data": normalized, "estado_fecha": estado_fecha}), 200
         except (urllib.error.URLError, TimeoutError):
-            current_app.logger.exception("[clientes.documento_lookup] ConsultaPE no disponible")
-            return jsonify({"ok": False, "error": "ConsultaPE no disponible temporalmente"}), 502
+            current_app.logger.warning("[clientes.documento_lookup] ConsultaPE no disponible tras fallo de conexion")
+            return jsonify({"ok": False, "error": "ConsultaPE no disponible temporalmente. No se pudo verificar el documento; vuelva a consultar mas tarde."}), 503
         except Exception:
             current_app.logger.exception("[clientes.documento_lookup] error modo=basico")
             return jsonify({"ok": False, "error": "Error interno al consultar ConsultaPE"}), 500
