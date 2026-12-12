@@ -148,12 +148,18 @@ def require_login():
 
 @app.after_request
 def disable_cache(response):
+    if request.path in ('/static/js/cliente/cliente-tramas.js',
+                        '/static/js/cliente/cliente-tramas-v2.js'):
+        response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+        response.headers['Pragma'] = 'no-cache'
+        response.headers['Expires'] = '0'
+        return response
     if request.path.startswith('/static/'):
         # Las URLs versionadas se actualizan solas; las antiguas se revalidan.
         if request.path.lower().endswith(('.css', '.js', '.mjs')):
             response.headers['Cache-Control'] = 'no-cache, must-revalidate'
         return response
-    response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    response.headers['Cache-Control'] = 'private, no-store, no-cache, must-revalidate, max-age=0'
     response.headers['Pragma'] = 'no-cache'
     response.headers['Expires'] = '0'
     return response
