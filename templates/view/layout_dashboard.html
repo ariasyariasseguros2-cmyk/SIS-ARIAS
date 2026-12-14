@@ -88,12 +88,21 @@
 
                     <div class="user-box dropdown">
                         <button class="user-toggle btn border-0 p-0 d-flex align-items-center gap-2 text-white" type="button" data-bs-toggle="dropdown">
-                            <div class="avatar bg-light text-dark overflow-hidden" id="dashboardAvatar" style="{% if not session.get('foto_perfil') %}background-color: {{ session.get('color_avatar', '#3b82f6') }} !important; color: white !important;{% endif %}">
+                            <div class="avatar bg-light text-dark overflow-hidden"
+                                id="dashboardAvatar"
+                                data-avatar-color="{{ session.get('color_avatar', '#3b82f6') }}"
+                                data-has-photo="{{ '1' if session.get('foto_perfil') else '0' }}">
+
                                 {% if session.get('foto_perfil') %}
-                                    <img src="{{ url_for('static', filename='uploads/perfiles/' + session.get('foto_perfil')) }}" alt="Avatar" style="width: 100%; height: 100%; object-fit: cover;">
+                                    <img src="{{ url_for('static', filename='uploads/perfiles/' + session.get('foto_perfil')) }}"
+                                        alt="Avatar"
+                                        style="width: 100%; height: 100%; object-fit: cover;">
                                 {% else %}
-                                    <span class="fw-bold">{{ get_initials(session.get('user_display_name')) }}</span>
+                                    <span class="fw-bold">
+                                        {{ get_initials(session.get('user_display_name')) }}
+                                    </span>
                                 {% endif %}
+
                             </div>
                             <div class="user-info d-none d-md-block text-start">
                                 <div class="name small fw-bold">{{ session.get('user_display_name', session.get('user', 'Invitado')) }}</div>
@@ -286,7 +295,7 @@
     <div id="floatingClientSearch" class="gcs-floating" hidden>
         <section id="floatingClientPanel" class="gcs-floating-panel" aria-label="Buscar clientes" hidden>
             <div class="gcs-floating-heading">
-                <span><i class="bi bi-people-fill" aria-hidden="true"></i> Buscar clientes</span>
+                <span><i class="bi bi-people-fill" aria-hidden="true"></i></span>
                 <button id="floatingClientClose" type="button" class="gcs-floating-close" aria-label="Cerrar búsqueda"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
             </div>
             <div class="gcs-input"><i class="bi bi-search" aria-hidden="true"></i><input id="floatingClientInput" type="search" maxlength="100" autocomplete="off" placeholder="Buscar cliente, DNI, RUC..." aria-label="Buscar cliente" aria-controls="floatingClientResults" aria-expanded="false"></div>
@@ -294,20 +303,35 @@
         </section>
         <button id="floatingClientToggle" class="gcs-floating-toggle" type="button" aria-label="Buscar clientes" title="Buscar clientes" aria-controls="floatingClientPanel" aria-expanded="false">
             <span class="gcs-floating-icon" aria-hidden="true"><i class="bi bi-people-fill"></i><i class="bi bi-search"></i></span>
-            <span class="gcs-floating-label">Buscar cliente</span>
+            <span class="gcs-floating-label"></span>
         </button>
     </div>
 
 {% block before_js %}{% endblock %}
-<script>window.currentPage = "{{ _p }}";</script>
+
+<div id="appSessionConfig"
+    hidden
+    data-current-page="{{ _p }}"
+    data-idle-timeout-ms="{{ (config.get('SESSION_IDLE_TIMEOUT_SECS', 7200) * 1000) | int }}"
+    data-ping-interval-ms="{{ (config.get('SESSION_PING_INTERVAL_SECS', 300) * 1000) | int }}"
+    data-warning-lead-ms="{{ (config.get('SESSION_WARNING_SECS', 60) * 1000) | int }}"
+    data-ping-url="{{ url_for('session_ping') }}"
+    data-logout-url="{{ url_for('logout', reason='timeout') }}"
+    data-timeout-session-id="{{ session.get('timeout_session_id', '') }}">
+</div>
+
 <script>
+    const appConfig = document.getElementById('appSessionConfig');
+
+    window.currentPage = appConfig.dataset.currentPage;
+
     window.sessionConfig = {
-        idleTimeoutMs: {{ (config.get('SESSION_IDLE_TIMEOUT_SECS', 7200) * 1000) | int }},
-        pingIntervalMs: {{ (config.get('SESSION_PING_INTERVAL_SECS', 300) * 1000) | int }},
-        warningLeadMs: {{ (config.get('SESSION_WARNING_SECS', 60) * 1000) | int }},
-        pingUrl: "{{ url_for('session_ping') }}",
-        logoutUrl: "{{ url_for('logout', reason='timeout') }}",
-        timeoutSessionId: "{{ session.get('timeout_session_id', '') }}"
+        idleTimeoutMs: Number(appConfig.dataset.idleTimeoutMs),
+        pingIntervalMs: Number(appConfig.dataset.pingIntervalMs),
+        warningLeadMs: Number(appConfig.dataset.warningLeadMs),
+        pingUrl: appConfig.dataset.pingUrl,
+        logoutUrl: appConfig.dataset.logoutUrl,
+        timeoutSessionId: appConfig.dataset.timeoutSessionId
     };
 </script>
 <script>
