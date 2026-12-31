@@ -101,10 +101,11 @@ document.addEventListener('DOMContentLoaded', () => {
                         backgroundColor: blueGradient,
                         borderColor: colors.isDark ? 'transparent' : '#1d4ed8',
                         borderWidth: 0,
-                        borderRadius: 4,
+                        borderRadius: 8,
                         borderSkipped: false,
-                        barPercentage: 0.72,
-                        categoryPercentage: 0.72,
+                        barPercentage: 0.66,
+                        categoryPercentage: 0.74,
+                        maxBarThickness: 28,
                         order: 1
                     },
                     {
@@ -113,10 +114,11 @@ document.addEventListener('DOMContentLoaded', () => {
                         backgroundColor: purpleGradient,
                         borderColor: colors.isDark ? 'transparent' : '#7c3aed',
                         borderWidth: 0,
-                        borderRadius: 4,
+                        borderRadius: 8,
                         borderSkipped: false,
-                        barPercentage: 0.72,
-                        categoryPercentage: 0.72,
+                        barPercentage: 0.66,
+                        categoryPercentage: 0.74,
+                        maxBarThickness: 28,
                         order: 2
                     }
                 ]
@@ -238,13 +240,14 @@ document.addEventListener('DOMContentLoaded', () => {
                     backgroundColor: hasData ? [ring, ringRen] : ['#e5e7eb', '#e5e7eb'],
                     borderWidth: 0,
                     hoverOffset: 6,
-                    borderRadius: 4
+                    borderRadius: 7,
+                    spacing: 2
                 }]
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                cutout: '78%',
+                cutout: '74%',
                 circumference: 360,
                 animation: {
                     animateRotate: true,

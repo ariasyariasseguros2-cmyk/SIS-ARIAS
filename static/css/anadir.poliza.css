@@ -235,10 +235,8 @@ body {
     color: #fff;
     font-size: 0.9rem;
     letter-spacing: -0.01em;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
     max-width: 230px;
+    overflow-wrap: anywhere;
 }
 
 /* Layout */
