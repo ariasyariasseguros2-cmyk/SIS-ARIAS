@@ -6,9 +6,10 @@
         const initialRows = [...rows]; // Keep a copy of initial rows
         const polizasUrl = table ? table.getAttribute('data-polizas-url') : null;
         const currentPage = window.currentPage || '';
-        const canEdit = !!document.querySelector('.btn-edit-cliente');
-        const canDelete = !!document.querySelector('.btn-delete-cliente');
-        const canRestore = !!document.querySelector('.btn-restore-cliente');
+        const canEdit = !!table && table.dataset.canEdit === 'true';
+        const canDelete = !!table && table.dataset.canDelete === 'true';
+        const canHardDelete = !!table && table.dataset.canHardDelete === 'true';
+        const canRestore = !!table && table.dataset.canRestore === 'true';
 
         function showContactosModal(message) {
             const modalEl = document.getElementById('clienteContactosModal');
@@ -104,12 +105,21 @@
                             } else {
                                 const polizasLabel = (r.ramo_btn_label || 'Póliza');
                                 actionCellHtml = `
-                                <td class="text-end">
-                                    <div class="d-flex gap-2 justify-content-end">
-                                        ${canEdit ? `<button type="button" class="btn btn-warning btn-sm btn-lift btn-edit-cliente" data-id="${r.idCliente}"><i class="bi-pencil"></i> Editar</button>` : ''}
-                                        <button type="button" class="btn btn-primary btn-sm btn-lift">${polizasLabel}</button>
-                                        <button type="button" class="btn btn-success btn-sm btn-lift">Contactos</button>
-                                        ${canDelete ? `<button type="button" class="btn btn-danger btn-sm btn-lift btn-delete-cliente" data-id="${r.idCliente}" data-nombre="${r.razon_social}"><i class="bi-trash"></i> Eliminar</button>` : ''}
+                                <td class="client-action-cell text-end">
+                                    <div class="client-row-actions d-flex justify-content-end">
+                                        ${canEdit ? `<button type="button" class="btn btn-warning btn-sm btn-lift btn-edit-cliente client-action-icon" data-id="${r.idCliente}" title="Editar cliente" aria-label="Editar cliente"><i class="bi-pencil" aria-hidden="true"></i></button>` : ''}
+                                        <button type="button" class="btn btn-primary btn-sm btn-lift client-action-icon" title="${polizasLabel}" aria-label="${polizasLabel}"><i class="bi-file-earmark-text" aria-hidden="true"></i></button>
+                                        <button type="button" class="btn btn-success btn-sm btn-lift client-action-icon" title="Contactos" aria-label="Contactos"><i class="bi-person-lines-fill" aria-hidden="true"></i></button>
+                                        ${canDelete || canHardDelete ? `
+                                        <div class="dropdown client-actions-dropdown">
+                                            <button type="button" class="btn btn-light btn-sm client-action-icon client-more-btn" data-bs-toggle="dropdown" aria-expanded="false" title="Más acciones" aria-label="Más acciones">
+                                                <i class="bi-three-dots" aria-hidden="true"></i>
+                                            </button>
+                                            <ul class="dropdown-menu dropdown-menu-end client-action-menu">
+                                                ${canDelete ? `<li><button type="button" class="dropdown-item btn-delete-cliente" data-id="${r.idCliente}" data-nombre="${r.razon_social}"><i class="bi-slash-circle" aria-hidden="true"></i> Anular cliente</button></li>` : ''}
+                                                ${canHardDelete ? `<li><button type="button" class="dropdown-item btn-hard-delete-cliente" data-id="${r.idCliente}" data-nombre="${r.razon_social}"><i class="bi-trash-fill" aria-hidden="true"></i> Eliminar permanentemente</button></li>` : ''}
+                                            </ul>
+                                        </div>` : ''}
                                     </div>
                                 </td>
                                 `;

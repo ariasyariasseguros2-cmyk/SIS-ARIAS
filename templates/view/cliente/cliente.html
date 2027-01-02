@@ -10,8 +10,8 @@
 {% endblock %}
 
 {% block content %}
-<div class="d-flex align-items-center justify-content-between mb-3">
-    <div class="d-flex align-items-center gap-2">
+<div class="client-list-toolbar d-flex align-items-center justify-content-between mb-3">
+    <div class="client-list-heading d-flex align-items-center gap-2">
         <h1 class="h5 m-0"><i class="bi-people"></i> {{ title }}</h1>
         {# Ocultar botón Añadir cuando estemos en Clientes Anulados #}
         {% if page != 'clientes-anulados' and can_create(session.role_name) %}
@@ -20,7 +20,7 @@
         </button>
         {% endif %}
     </div>
-    <div class="d-flex align-items-center gap-2">
+    <div class="client-list-tools d-flex align-items-center gap-2">
         <div class="dropdown">
             <button class="btn btn-outline-secondary btn-sm dropdown-toggle rounded-pill" data-bs-toggle="dropdown">
                 <i class="bi-funnel"></i> Filtros y Orden
@@ -49,10 +49,15 @@
     </div>
 </div>
 
-<div class="card border-0 shadow-none">
+<div class="card client-list-card border-0 shadow-none">
     <div class="card-body p-0">
-        <table id="clientesTable" class="table m-0 align-middle saas-table"
-               data-polizas-url="{{ url_for('main.menu_page', page='polizas') }}">
+        <div class="client-table-scroll">
+        <table id="clientesTable" class="table m-0 align-middle saas-table{% if page == 'clientes-anulados' %} clientes-table--anulados{% endif %}"
+               data-polizas-url="{{ url_for('main.menu_page', page='polizas') }}"
+               data-can-edit="{{ 'true' if can_edit(session.role_name) else 'false' }}"
+               data-can-delete="{{ 'true' if can_delete(session.role_name) else 'false' }}"
+               data-can-hard-delete="{{ 'true' if can_hard_delete(session.role_name) else 'false' }}"
+               data-can-restore="{{ 'true' if can_edit(session.role_name) else 'false' }}">
             <thead>
                 <tr>
                     <th>Fec.Reg</th>
@@ -63,10 +68,7 @@
                     <th>S.Agente</th>
                     <th>Email</th>
                     <th>Dirección</th>
-                    {# Mostrar columna Acción solo si no estamos en anulados #}
-                    {% if page != 'clientes-anulados' %}
                     <th class="text-end">Acción</th>
-                    {% endif %}
                 </tr>
             </thead>
             <tbody>
@@ -80,20 +82,29 @@
                     <td>{{ r.subagente }}</td>
                     <td><a href="mailto:{{ r.email }}">{{ r.email }}</a></td>
                     <td>{{ r.direccion }}</td>
-                    {# Renderizar celda de acciones solo en lista normal de clientes #}
+                    {# Renderizar acciones según el estado de la lista #}
                     {% if page != 'clientes-anulados' %}
-                    <td class="text-end">
-                        <div class="d-flex gap-2 justify-content-end">
+                    <td class="client-action-cell text-end">
+                        <div class="client-row-actions d-flex justify-content-end">
                             {% if can_edit(session.role_name) %}
-                            <button type="button" class="btn btn-warning btn-sm btn-lift btn-edit-cliente" data-id="{{ r.idCliente }}"><i class="bi-pencil"></i> Editar</button>
+                            <button type="button" class="btn btn-warning btn-sm btn-lift btn-edit-cliente client-action-icon" data-id="{{ r.idCliente }}" title="Editar cliente" aria-label="Editar cliente"><i class="bi-pencil" aria-hidden="true"></i></button>
                             {% endif %}
-                            <button type="button" class="btn btn-primary btn-sm btn-lift">{{ r.ramo_btn_label or 'Póliza' }}</button>
-                            <button type="button" class="btn btn-success btn-sm btn-lift">Contactos</button>
-                            {% if can_delete(session.role_name) %}
-                            <button type="button" class="btn btn-danger btn-sm btn-lift btn-delete-cliente" data-id="{{ r.idCliente }}" data-nombre="{{ r.razon_social }}"><i class="bi-slash-circle"></i> Anular</button>
-                            {% endif %}
-                            {% if can_hard_delete(session.role_name) %}
-                            <button type="button" class="btn btn-dark btn-sm btn-lift btn-hard-delete-cliente" data-id="{{ r.idCliente }}" data-nombre="{{ r.razon_social }}"><i class="bi-trash-fill"></i> Eliminar</button>
+                            <button type="button" class="btn btn-primary btn-sm btn-lift client-action-icon" title="{{ r.ramo_btn_label or 'Póliza' }}" aria-label="{{ r.ramo_btn_label or 'Póliza' }}"><i class="bi-file-earmark-text" aria-hidden="true"></i></button>
+                            <button type="button" class="btn btn-success btn-sm btn-lift client-action-icon" title="Contactos" aria-label="Contactos"><i class="bi-person-lines-fill" aria-hidden="true"></i></button>
+                            {% if can_delete(session.role_name) or can_hard_delete(session.role_name) %}
+                            <div class="dropdown client-actions-dropdown">
+                                <button type="button" class="btn btn-light btn-sm client-action-icon client-more-btn" data-bs-toggle="dropdown" aria-expanded="false" title="Más acciones" aria-label="Más acciones">
+                                    <i class="bi-three-dots" aria-hidden="true"></i>
+                                </button>
+                                <ul class="dropdown-menu dropdown-menu-end client-action-menu">
+                                    {% if can_delete(session.role_name) %}
+                                    <li><button type="button" class="dropdown-item btn-delete-cliente" data-id="{{ r.idCliente }}" data-nombre="{{ r.razon_social }}"><i class="bi-slash-circle" aria-hidden="true"></i> Anular cliente</button></li>
+                                    {% endif %}
+                                    {% if can_hard_delete(session.role_name) %}
+                                    <li><button type="button" class="dropdown-item btn-hard-delete-cliente" data-id="{{ r.idCliente }}" data-nombre="{{ r.razon_social }}"><i class="bi-trash-fill" aria-hidden="true"></i> Eliminar permanentemente</button></li>
+                                    {% endif %}
+                                </ul>
+                            </div>
                             {% endif %}
                         </div>
                     </td>
@@ -110,6 +121,7 @@
                 {% endfor %}
             </tbody>
         </table>
+        </div>
         
         <!-- Pagination -->
         {% if pagination and pagination.pages > 1 %}
